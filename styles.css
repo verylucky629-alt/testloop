@@ -577,3 +577,16 @@ a{color:var(--brand); text-decoration:none}
 .qp-actions{display:flex; align-items:center; gap:8px; margin-top:14px}
 .qp-actions .link-btn{font-size:12.5px; text-align:left; line-height:1.4}
 .qp-actions-r{margin-left:auto; display:flex; gap:8px; flex:0 0 auto}
+
+/* ---------- 의료윤리 56문항 퀴즈 배너 ---------- */
+.ethics-banner{
+  display:flex; align-items:center; gap:11px; width:calc(100% - 28px); margin:0 14px 12px;
+  padding:13px 14px; background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+  box-shadow:var(--shadow); text-decoration:none; color:var(--text);
+}
+.ethics-banner:active{transform:scale(.997)}
+.eb-icon{flex:0 0 auto; width:38px; height:38px; border-radius:11px; display:grid; place-items:center; background:var(--brand-weak); font-size:19px}
+.eb-body{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px}
+.eb-title{font-size:14.5px; font-weight:850; letter-spacing:-.3px}
+.eb-sub{font-size:11.5px; color:var(--muted); font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.eb-go{flex:0 0 auto; font-size:12.5px; font-weight:800; color:var(--brand)}

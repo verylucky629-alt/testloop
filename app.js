@@ -410,6 +410,7 @@ function homeHTML() {
     <div class="head-spacer"></div>
     <button class="icon-btn" data-act="open-sync" aria-label="동기화">${ICON.sync}${syncOn ? '<span class="dot"></span>' : ''}</button>
   </div>
+  ${ethicsBannerHTML()}
   ${spartaCardHTML()}
   <div class="search-wrap">
     <div class="search">${ICON.search}<input id="searchInput" type="search" placeholder="시험 이름으로 찾기 (예: 2025 2교시)" value="${esc(ui.q)}" autocomplete="off"></div>
@@ -2181,6 +2182,17 @@ function spartaStateText() {
 }
 
 /* ----- 카드 UI ----- */
+function ethicsBannerHTML() {
+  return `<a class="ethics-banner" href="ethics/">
+    <span class="eb-icon" aria-hidden="true">⚖️</span>
+    <span class="eb-body">
+      <span class="eb-title">의료윤리 56문항 퀴즈</span>
+      <span class="eb-sub">12/4 시험 대비 · 일차별 학습, 즉시 해설, 오답 모아풀기</span>
+    </span>
+    <span class="eb-go">열기 ›</span>
+  </a>`;
+}
+
 function spartaCardHTML() {
   const d = spartaSet();
   const rem = spartaRemain();
