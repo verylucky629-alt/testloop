@@ -426,10 +426,10 @@
 
     if (mid === 'home') {
       var a = statsFor(allIds());
-      var apct = Math.round((a.right / a.total) * 100);
+      var apct = a.answered ? Math.round((a.right / a.answered) * 100) : 0;
       lines.push('[의료윤리 56문항] 전체 진도');
       lines.push('맞음 ' + a.right + ', 틀림 ' + a.wrong + ', 미풀이 ' + a.unans + ', 다시 보기 ' + a.rev + ' (56문항 중 ' + a.answered + '문항 풀이)');
-      lines.push('정답률 ' + apct + '% (맞음 ' + a.right + '/' + a.answered + ' 풀이)');
+      lines.push('정답률 ' + apct + '% (푼 ' + a.answered + '문항 중 ' + a.right + '문항 맞음)');
       if (wrong.length) {
         lines.push('틀린 문항 ' + wrong.length + '개');
         wrong.forEach(function (id) { lines.push(wrongLine(id)); });
