@@ -243,7 +243,6 @@
           '<button class="review-btn' + (r.review ? ' on' : '') + '" data-act="toggle-review">' + (r.review ? '★ 다시 보기 등록됨' : '☆ 다시 보기') + '</button>' +
           (answered ? '<button class="review-btn" data-act="retry">↻ 다시 풀기</button>' : '') +
           (answered ? '<span class="badge ' + (r.st === 'right' ? 'mc' : 'short') + '" style="' + (r.st === 'right' ? 'background:var(--ok-weak);color:var(--ok)' : 'background:var(--bad-weak);color:var(--bad)') + '">' + (r.st === 'right' ? '맞음' : '틀림') + '</span>' : '') +
-          '<span style="margin-left:auto;font-size:11.5px;font-weight:750;color:var(--muted)">' + esc(m.short) + ' ' + (idx + 1) + '번째</span>' +
         '</div>' +
         '<div class="q-text">' + esc(q.question) + '</div>' +
         questionBodyHTML(q, r) +
@@ -345,7 +344,7 @@
         if (r.st === 'right') axisMap[q.axis].r++;
       }
     });
-    var axisRows = DATA.axes.filter(function (ax) { return axisMap[ax]; }).map(function (ax) {
+    var axisRows = DATA.axes.filter(function (ax) { return axisMap[ax] && axisMap[ax].a > 0; }).map(function (ax) {
       var d = axisMap[ax];
       var p = d.a ? Math.round((d.r / d.a) * 100) : 0;
       return '<div class="axis-row' + (d.a && p < 60 ? ' low' : '') + '">' +
