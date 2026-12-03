@@ -1421,6 +1421,7 @@
     renderList();
     renderConcept();
     updateNav();
+    if (/[?&]debug=1/.test(location.search)) window.__pdf = S;
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
