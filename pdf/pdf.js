@@ -826,8 +826,7 @@
     if (!S.vp1) return;
 
     if (!d.moved) {
-      var line = lineItemsAt(d.x0, d.y0);
-      if (window.__pdf) window.__lastTap = { x: d.x0, y: d.y0, found: line ? line.length : -1, items: S.textItems.length, vp1: S.vp1 ? [S.vp1.width, S.vp1.height] : null };
+      var line = lineItemsAt({ x: d.x0, y: d.y0 });
       if (!line || !line.length) { toast('글자 위를 톡 누르거나, 끌어서 칠해 보세요'); return; }
       addAnnotation([normRect(unionBox(line), 1)], joinItems(line), 'line');
       return;
