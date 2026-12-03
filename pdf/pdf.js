@@ -1421,7 +1421,15 @@
     renderList();
     renderConcept();
     updateNav();
-    if (/[?&]debug=1/.test(location.search)) window.__pdf = S;
+    if (/[?&]debug=1/.test(location.search)) {
+      window.__pdf = S;
+      window.__pdfTest = {
+        itemsInRect: function (r) { return itemsInRect(r).map(function (i) { return i.str; }); },
+        joinItems: joinItems,
+        normRect: normRect,
+        lineItemsAt: function (x, y) { var l = lineItemsAt({ x: x, y: y }); return l ? l.map(function (i) { return i.str; }) : null; }
+      };
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
