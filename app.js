@@ -411,6 +411,7 @@ function homeHTML() {
     <button class="icon-btn" data-act="open-sync" aria-label="동기화">${ICON.sync}${syncOn ? '<span class="dot"></span>' : ''}</button>
   </div>
   ${ethicsBannerHTML()}
+  ${pdfBannerHTML()}
   ${spartaCardHTML()}
   <div class="search-wrap">
     <div class="search">${ICON.search}<input id="searchInput" type="search" placeholder="시험 이름으로 찾기 (예: 2025 2교시)" value="${esc(ui.q)}" autocomplete="off"></div>
@@ -2188,6 +2189,17 @@ function ethicsBannerHTML() {
     <span class="eb-body">
       <span class="eb-title">의료윤리 56문항 퀴즈</span>
       <span class="eb-sub">12/4 시험 대비 · 일차별 학습, 즉시 해설, 오답 모아풀기</span>
+    </span>
+    <span class="eb-go">열기 ›</span>
+  </a>`;
+}
+
+function pdfBannerHTML() {
+  return `<a class="ethics-banner pdf-banner" href="pdf/">
+    <span class="eb-icon" aria-hidden="true">📄</span>
+    <span class="eb-body">
+      <span class="eb-title">PDF 초록 뷰어</span>
+      <span class="eb-sub">PDF 열고 초록 형광펜, 칠하자마자 개념 설명, 메모 내보내기</span>
     </span>
     <span class="eb-go">열기 ›</span>
   </a>`;

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<title>PDF 초록 뷰어</title>
+<meta name="description" content="기기에 있는 PDF를 열어 초록 형광펜으로 칠하고, 칠한 부분의 개념을 바로 확인하고 메모와 주석을 모아 내보내는 뷰어. 400MB 큰 파일도 보는 페이지만 그려 가볍게 돈다.">
+<meta name="theme-color" content="#0f9d58">
+<link rel="icon" href="../icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="PDF 초록 뷰어">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="pdf.css?v=20261203a">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <a class="tb-back" href="../" title="문제 트레이너로">‹<span>트레이너</span></a>
+    <div class="tb-title">PDF 초록 뷰어</div>
+    <div class="grow"></div>
+    <button class="tb-btn primary" id="btnOpen">파일 열기</button>
+    <button class="tb-btn" id="btnMode" aria-pressed="false"><span class="ic">🖍</span><span class="lbl">초록</span></button>
+    <button class="tb-btn" id="btnPanel"><span class="ic">📝</span><span class="lbl">주석</span><b class="cnt" id="annCount">0</b></button>
+    <button class="tb-btn icon" id="btnSettings" aria-label="설정">⚙</button>
+  </header>
+
+  <main class="stage">
+    <section class="viewer" id="viewer">
+
+      <div class="empty" id="empty">
+        <div class="empty-card">
+          <div class="empty-ic">📄</div>
+          <h1>PDF 초록 뷰어</h1>
+          <p>기기에 있는 PDF를 열어 초록 형광펜으로 칠하면, 칠한 부분의 개념을 바로 옆에서 볼 수 있어요. 400MB처럼 큰 파일도 지금 보는 페이지만 그려서 가볍게 돌아가요.</p>
+          <button class="btn primary big" id="btnOpen2">PDF 파일 열기</button>
+          <p class="mini">파일은 이 기기 브라우저 안에서만 열리고 어디로도 올라가지 않아요. 칠한 자리와 메모만 이 브라우저에 저장돼요.</p>
+          <div class="errbox" id="errBox" hidden></div>
+          <div class="recent-wrap" id="recentWrap" hidden>
+            <div class="recent-h">최근에 주석 단 문서</div>
+            <div class="recent-list" id="recentList"></div>
+            <p class="mini">같은 PDF 파일을 다시 열면 주석이 그대로 이어져요.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pagewrap" id="pageWrap" hidden>
+        <canvas id="pdfCanvas"></canvas>
+        <div class="textLayer" id="textLayer"></div>
+        <div class="hlLayer" id="hlLayer"></div>
+      </div>
+
+      <div class="loadbox" id="loadBox" hidden>
+        <div class="lb-title" id="lbTitle">PDF 여는 중</div>
+        <div class="bar"><i id="lbBar"></i></div>
+        <div class="lb-pct" id="lbPct">0%</div>
+        <div class="lb-note" id="lbNote">큰 파일은 처음 한 번만 시간이 걸려요</div>
+      </div>
+
+      <div class="drop-hint" id="dropHint">PDF 파일을 여기로 놓아도 열려요</div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <div class="grip" aria-hidden="true"></div>
+      <div class="panel-head">
+        <div class="ptabs">
+          <button class="ptab on" data-tab="concept">개념</button>
+          <button class="ptab" data-tab="list">주석 <b id="annCount2">0</b></button>
+        </div>
+        <button class="iconbtn" id="btnPanelClose" aria-label="닫기">✕</button>
+      </div>
+      <div class="panel-body">
+        <div class="tab" id="tabConcept"></div>
+        <div class="tab" id="tabList" hidden></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="pdfnav" id="pdfnav" hidden>
+    <button class="navbtn" id="btnPrev" aria-label="이전 페이지">‹</button>
+    <div class="pageno">
+      <input id="pageInput" type="number" inputmode="numeric" min="1" value="1" aria-label="페이지">
+      <span class="ptot">/ <b id="pageCount">0</b></span>
+    </div>
+    <button class="navbtn" id="btnNext" aria-label="다음 페이지">›</button>
+    <div class="navspacer"></div>
+    <button class="navbtn" id="btnZoomOut" aria-label="축소">−</button>
+    <button class="zoomlbl" id="zoomLabel">100%</button>
+    <button class="navbtn" id="btnZoomIn" aria-label="확대">+</button>
+    <button class="navbtn wide" id="btnExport" aria-label="내보내기">내보내기</button>
+  </footer>
+</div>
+
+<div id="modalRoot"></div>
+<div class="toast-root" id="toastRoot" aria-live="polite"></div>
+<input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="pdf.js?v=20261203a"></script>
+</body>
+</html>

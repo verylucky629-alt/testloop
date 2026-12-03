@@ -590,3 +590,11 @@ a{color:var(--brand); text-decoration:none}
 .eb-title{font-size:14.5px; font-weight:850; letter-spacing:-.3px}
 .eb-sub{font-size:11.5px; color:var(--muted); font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .eb-go{flex:0 0 auto; font-size:12.5px; font-weight:800; color:var(--brand)}
+
+/* ---------- PDF 초록 뷰어 배너 ---------- */
+.pdf-banner .eb-icon{background:#e6f8ee}
+.pdf-banner .eb-go{color:#0f8a52}
+@media (prefers-color-scheme: dark){
+  .pdf-banner .eb-icon{background:#12301f}
+  .pdf-banner .eb-go{color:#5fd79b}
+}
