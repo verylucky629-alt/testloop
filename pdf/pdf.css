@@ -374,6 +374,13 @@ textarea.memo:focus{outline:2px solid var(--hl-weak); border-color:var(--hl)}
 .sheet-actions .btn{flex:1}
 .stack{display:flex; flex-direction:column; gap:8px; margin-top:10px}
 
+/* iOS는 16px 미만 입력칸에서 화면을 확대하므로 모바일은 16px로 */
+@media (max-width:899px){
+  .pageno input, textarea.memo, .field input[type=text], .field input[type=password]{
+    font-size:16px;
+  }
+}
+
 /* ---------- 토스트 ---------- */
 .toast-root{
   position:fixed; left:50%; bottom:calc(74px + var(--safe-b));
