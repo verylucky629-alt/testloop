@@ -188,9 +188,12 @@ function mergeStores(local, remote) {
 /* ---------------- data ---------------- */
 let INDEX = null;
 const EXAM_CACHE = {};
+let COLLECTION = null;
+const COLLECTION_ID = 'obgyn';
+const COLLECTION_MS_PER_Q = 75 * 1000;
 let BOOT_ERROR = null;
 
-const BUILD = '20261120c';
+const BUILD = '20261216a';
 async function fetchJSON(path) {
   const url = path + (path.includes('?') ? '&' : '?') + 'v=' + BUILD;
   const res = await fetch(url, { cache: 'default' });
@@ -208,6 +211,21 @@ async function getExam(id) {
   }
   return EXAM_CACHE[id];
 }
+function collectionMeta() {
+  return (INDEX?.collections || []).find((c) => c.exam_id === COLLECTION_ID) || (INDEX?.collections || [])[0] || null;
+}
+async function getCollection() {
+  if (COLLECTION) return COLLECTION;
+  const meta = collectionMeta();
+  if (!meta) return null;
+  COLLECTION = await fetchJSON(meta.data || `data/${meta.exam_id}.json`);
+  EXAM_CACHE[meta.exam_id] = COLLECTION;
+  seedAnswerKeys(meta.exam_id, COLLECTION);
+  return COLLECTION;
+}
+function colHasKey(q) {
+  return !!(q && (q.answer || (Array.isArray(q.answers) && q.answers.length) || q.answerAll || q.excluded));
+}
 /* 시험 JSON에 실린 정답을 정답표에 채운다(이미 넣은 값은 그대로 둔다). */
 function seedAnswerKeys(id, exam) {
   if (!exam || !Array.isArray(exam.questions)) return;
@@ -222,7 +240,10 @@ function seedAnswerKeys(id, exam) {
   if (added) saveStore(true);
 }
 function examMeta(id) {
-  return (INDEX?.exams || []).find((e) => e.exam_id === id);
+  const e = (INDEX?.exams || []).find((x) => x.exam_id === id);
+  if (e) return e;
+  const c = (INDEX?.collections || []).find((x) => x.exam_id === id);
+  return c ? { ...c, short: c.short || c.title } : null;
 }
 
 /* ---------------- state ---------------- */
@@ -247,6 +268,9 @@ const ui = {
   calc: null,
   analysisTab: 'mine',
   analysisScope: 'all',
+  colTopic: 'all',
+  colKeyed: 'all',
+  cameFromCollection: false,
   analysisLevel: 'subject',
   analysisOpen: {},
   pasteText: '',
@@ -307,7 +331,21 @@ function keyOf(no) {
   const e = editOf(no);
   if (e && e.answer) return Number(e.answer);
   const a = store.answers[ui.examId]?.[no];
-  return a ? Number(a) : null;
+  if (a) return Number(a);
+  const q = (ui.exam?.questions || []).find((x) => x.number === no);
+  if (q?.srcExam && q?.srcNo) {
+    const oe = store.edits?.[q.srcExam]?.[q.srcNo];
+    if (oe && oe.answer) return Number(oe.answer);
+    const oa = store.answers?.[q.srcExam]?.[q.srcNo];
+    if (oa) return Number(oa);
+  }
+  return null;
+}
+function qDispNo(no) {
+  if (!ui.exam?.collection) return no;
+  const ord = (ui.view === 'result' && ui.result) ? ui.result.order : ui.order;
+  const i = (ord || []).indexOf(no);
+  return i >= 0 ? i + 1 : no;
 }
 /* 정답이 하나로 정해지지 않는 문항(모두 정답·복수 정답·채점 제외) */
 function keyInfo(no) {
@@ -369,6 +407,9 @@ function render() {
   } else if (ui.view === 'analysis') {
     screen.className = 'screen';
     screen.innerHTML = analysisHTML();
+  } else if (ui.view === 'collection') {
+    screen.className = 'screen no-bottom';
+    screen.innerHTML = collectionHTML();
   } else {
     screen.className = 'screen no-bottom';
     screen.innerHTML = homeHTML();
@@ -410,6 +451,7 @@ function homeHTML() {
     <div class="head-spacer"></div>
     <button class="icon-btn" data-act="open-sync" aria-label="동기화">${ICON.sync}${syncOn ? '<span class="dot"></span>' : ''}</button>
   </div>
+  ${collectionBannerHTML()}
   ${ethicsBannerHTML()}
   ${pdfBannerHTML()}
   ${spartaCardHTML()}
@@ -426,6 +468,169 @@ function homeHTML() {
     <b>기기 간 이어 풀기</b>는 상단 동기화 버튼에서 GitHub Gist를 연결하면 아이폰·아이패드·맥에서 같은 기록으로 이어집니다.
   </div>
   ${tabbarHTML('home')}`;
+}
+
+function collectionBannerHTML() {
+  const meta = collectionMeta();
+  const ex = COLLECTION;
+  const total = ex ? ex.questions.length : (meta?.question_count || 385);
+  const keyed = ex ? ex.questions.filter(colHasKey).length : (meta?.keyed_count || 310);
+  const explained = ex ? ex.questions.filter((q) => q.explanation).length : (meta?.explained_count || 307);
+  return `<button class="ethics-banner col-banner" data-act="open-collection">
+    <span class="eb-icon" aria-hidden="true">🩺</span>
+    <span class="eb-body">
+      <span class="eb-title">산과 모음</span>
+      <span class="eb-sub">산부인과 ${total}문항, 정답 ${keyed} 해설 ${explained}</span>
+    </span>
+    <span class="eb-go">열기 ›</span>
+  </button>`;
+}
+
+function colTopicCounts() {
+  const qs = COLLECTION?.questions || [];
+  const out = { all: { total: qs.length, keyed: 0 } };
+  for (const q of qs) {
+    const t = q.topic || '기타';
+    if (!out[t]) out[t] = { total: 0, keyed: 0 };
+    out[t].total++;
+    if (colHasKey(q)) { out[t].keyed++; out.all.keyed++; }
+  }
+  return out;
+}
+
+function colFilteredNos() {
+  const qs = COLLECTION?.questions || [];
+  return qs.filter((q) => (ui.colTopic === 'all' || (q.topic || '기타') === ui.colTopic)
+    && (ui.colKeyed === 'all' || colHasKey(q))).map((q) => q.number);
+}
+
+function colCorrectCount(s) {
+  const exam = COLLECTION;
+  if (!exam || !s) return { c: 0, t: 0 };
+  const ord = Array.isArray(s.order) && s.order.length ? s.order : exam.questions.map((q) => q.number);
+  const byNo = new Map(exam.questions.map((q) => [q.number, q]));
+  let c = 0, t = 0;
+  for (const n of ord) {
+    const q = byNo.get(n);
+    if (!q || q.excluded) continue;
+    const a = s.answers?.[n];
+    if (q.answerAll) { t++; if (a) c++; continue; }
+    if (Array.isArray(q.answers) && q.answers.length) { t++; if (a && q.answers.map(Number).includes(Number(a))) c++; continue; }
+    const k = store.answers?.[COLLECTION_ID]?.[n] || store.edits?.[COLLECTION_ID]?.[n]?.answer || q.answer;
+    if (!k) continue;
+    t++;
+    if (a && Number(a) === Number(k)) c++;
+  }
+  return { c, t };
+}
+
+function collectionHTML() {
+  const qs = COLLECTION?.questions || [];
+  const total = qs.length;
+  const counts = colTopicCounts();
+  const keyed = counts.all.keyed;
+  const explained = qs.filter((q) => q.explanation).length;
+  const unkeyed = total - keyed;
+  const topics = ['산과', '부인과', '생식내분비'].filter((t) => counts[t]);
+  for (const t of Object.keys(counts)) if (t !== 'all' && !topics.includes(t)) topics.push(t);
+  const list = colFilteredNos();
+  const s = store.sessions[COLLECTION_ID];
+  const submitted = !!s?.submitted;
+  const answered = s ? Object.keys(s.answers || {}).length : 0;
+  const sTotal = s && Array.isArray(s.order) && s.order.length ? s.order.length : total;
+  const inProgress = !!s && !submitted && (answered > 0 || (s.flags || []).length > 0);
+  const sc = submitted && s ? colCorrectCount(s) : null;
+  const byNo = new Map(qs.map((q) => [q.number, q]));
+  const srcMap = new Map();
+  for (const n of list) {
+    const q = byNo.get(n);
+    const key = q?.srcShort || q?.srcExam || '기타';
+    srcMap.set(key, (srcMap.get(key) || 0) + 1);
+  }
+  const srcRows = Array.from(srcMap.entries()).sort((a, b) => b[1] - a[1]);
+
+  return `
+  <div class="an-head">
+    <button class="back-btn" data-act="col-back" aria-label="뒤로">${ICON.back}</button>
+    <div><div class="an-title">산과 모음</div><div class="an-sub">산부인과 ${total}문항 한곳에 모음</div></div>
+  </div>
+  <div class="an-card">
+    <div class="an-stats" style="grid-template-columns:repeat(3,1fr); margin-top:0">
+      <div><b>${total}</b><span>전체 문항</span></div>
+      <div><b class="ok">${keyed}</b><span>정답 있음</span></div>
+      <div><b class="muted">${unkeyed}</b><span>정답 없음</span></div>
+    </div>
+    <div class="an-note">
+      대경 임종평 32교시 ${keyed}문항은 정답이 있고 그중 ${explained}문항에 해설이 있어요. 복수 정답 3문항과 채점 제외 1문항은 원본 표기대로 채점해요.<br>
+      자체 2차 8교시 ${unkeyed}문항은 원본에 답지가 없어서 정답 없이 문제만 풀 수 있어요. 정답 있는 문항만 골라 풀면 전부 채점과 해설이 돼요.
+    </div>
+  </div>
+  <div class="section-label">영역</div>
+  <div class="chips">
+    <button class="chip ${ui.colTopic === 'all' ? 'on' : ''}" data-act="col-topic" data-v="all">전체 ${counts.all.total}</button>
+    ${topics.map((t) => `<button class="chip ${ui.colTopic === t ? 'on' : ''}" data-act="col-topic" data-v="${esc(t)}">${esc(t)} ${counts[t].total}</button>`).join('')}
+  </div>
+  <div class="section-label">답지</div>
+  <div class="chips">
+    <button class="chip ${ui.colKeyed === 'all' ? 'on' : ''}" data-act="col-keyed" data-v="all">전체 문항</button>
+    <button class="chip ${ui.colKeyed === 'keyed' ? 'on' : ''}" data-act="col-keyed" data-v="keyed">정답 있는 문항만</button>
+  </div>
+  <div class="an-card col-start">
+    <div class="an-sum-top"><span>선택한 범위</span><span class="an-rate" style="font-size:19px">${list.length}문항</span></div>
+    <div class="an-note" style="margin-top:6px">${ui.colKeyed === 'keyed' ? '정답과 해설이 있는 문항만 골랐어요.' : (unkeyed && ui.colTopic === 'all' ? '정답 없는 자체 2차 문항도 함께 풀어요.' : (unkeyed && ui.colTopic !== 'all' ? '이 영역에는 정답 없는 문항이 섞여 있어요.' : '정답 있는 문항만 모았어요.'))}</div>
+    ${inProgress ? `<div class="col-status">이어서 풀기: ${answered} / ${sTotal} 응답</div>` : ''}
+    ${submitted ? `<div class="col-status">지난 결과: ${sc ? `${sc.c} / ${sc.t} 정답` : '제출 완료'}</div>` : ''}
+    <div class="result-actions" style="margin-top:12px; flex-wrap:wrap">
+      ${inProgress ? `<button class="btn btn-primary" data-act="col-resume">이어 풀기 (${answered}/${sTotal})</button>` : ''}
+      <button class="btn ${inProgress || submitted ? 'btn-ghost' : 'btn-primary'}" data-act="col-start">${inProgress || submitted ? '선택한 범위 새로 풀기' : `${list.length}문항 시작`}</button>
+      ${submitted ? `<button class="btn btn-soft" data-act="result" data-exam="${COLLECTION_ID}">지난 결과 보기</button>` : ''}
+    </div>
+  </div>
+  ${srcRows.length ? `<div class="an-card">
+    <details class="col-src-wrap"><summary class="an-block-title" style="margin:0">출처별 문항<span>${srcRows.length}개 시험</span></summary>
+    <div class="col-src">${srcRows.map(([name, n]) => `<div class="col-src-row"><span>${esc(name)}</span><b>${n}문항</b></div>`).join('')}</div>
+    </details>
+  </div>` : ''}
+  <div style="height:20px"></div>`;
+}
+
+function openCollection() {
+  if (ui.session && !ui.isMini) { flushQTime(); commitElapsed(ui.session); ui.session.updatedAt = now(); saveStore(true); }
+  ui.view = 'collection';
+  ui.session = null;
+  ui.result = null;
+  ui.isMini = false;
+  ui.cameFromCollection = false;
+  render();
+  window.scrollTo(0, 0);
+}
+
+async function startCollection() {
+  const exam = await getCollection();
+  if (!exam) { toast('산과 모음 데이터를 불러오지 못했어요'); return; }
+  const list = colFilteredNos();
+  if (!list.length) { toast('선택한 범위에 문항이 없어요'); return; }
+  const prev = store.sessions[COLLECTION_ID];
+  if (prev && !prev.submitted && (Object.keys(prev.answers || {}).length > 0 || (prev.flags || []).length > 0)) {
+    const ok = await confirmModal({
+      title: '새로 시작할까요?',
+      body: '지금까지 푼 답안과 메모가 이 모음에서 지워집니다.<br><span style="color:var(--muted); font-size:12.5px">오답 누적 기록은 그대로 남아요.</span>',
+      ok: '새로 시작',
+    });
+    if (!ok) return;
+  }
+  const limitMs = list.length * COLLECTION_MS_PER_Q;
+  await openExam(COLLECTION_ID, { fresh: true, order: list, limitMs });
+  ui.cameFromCollection = true;
+  toast(`산과 모음 ${list.length}문항을 시작해요`, 2600);
+}
+
+async function resumeCollection() {
+  const exam = await getCollection();
+  const s = store.sessions[COLLECTION_ID];
+  if (!exam || !s || s.submitted) { await startCollection(); return; }
+  await openExam(COLLECTION_ID, { fresh: false });
+  ui.cameFromCollection = true;
 }
 
 function examCardHTML(e) {
@@ -583,9 +788,15 @@ function renderQuestionCard() {
     </div>`;
   }).join('');
 
+  const dispNo = qDispNo(no);
+  const dispTotal = ui.exam?.collection ? ui.order.length : ui.exam.question_count;
+  const srcBadge = q.srcExam ? `<span class="badge src">${esc(q.srcShort || q.srcExam)} ${q.srcNo}번</span>` : '';
+  const topicBadge = (ui.exam?.collection && q.topic) ? `<span class="badge topic">${esc(q.topic)}</span>` : '';
+
   card.innerHTML = `
     <div class="qbar">
-      <span class="qno">문제 ${no} <span>/ ${ui.exam.question_count}</span></span>
+      <span class="qno">문제 ${dispNo} <span>/ ${dispTotal}</span></span>
+      ${srcBadge}${topicBadge}
       ${wc > 0 ? `<span class="badge wrong">누적 ${wc}회 오답</span>` : ''}
       ${memo ? '<span class="badge memo">메모</span>' : ''}
       <div class="qbar-spacer"></div>
@@ -639,12 +850,14 @@ function renderOMR() {
   if (!list.length) {
     grid.innerHTML = `<div class="omr-empty">${ui.omrFilter === 'flag' ? '마킹한 문제가 없어요. 문제 위 ☆를 눌러 표시해 두세요.' : '미응답 문제가 없어요.'}</div>`;
   } else {
+    const posOf = new Map(ui.order.map((n, i) => [n, i + 1]));
     grid.innerHTML = list.map((n) => {
       const cls = ['omr-cell'];
       if (s.answers[n]) cls.push('ans');
       if (s.flags.includes(n)) cls.push('flag');
       if (n === cur) cls.push('cur');
-      return `<button class="${cls.join(' ')}" data-act="jump" data-no="${n}">${n}</button>`;
+      const label = ui.exam?.collection ? (posOf.get(n) || n) : n;
+      return `<button class="${cls.join(' ')}" data-act="jump" data-no="${n}">${label}</button>`;
     }).join('');
   }
   const cnt = $('#omrCount');
@@ -906,7 +1119,7 @@ function resultHTML() {
     <div class="score-card">
       <div class="score-label">${hasKey ? '채점 결과' : '정답이 아직 없어요'}</div>
       ${hasKey ? `<div class="score-big">${st.correct}<small> / ${st.keyed}</small></div>
-      <div class="score-pct">${pct}점 · ${grade}${st.keyed < r.order.length ? ` (정답 입력 ${st.keyed}/${r.order.length}문항)` : ''}</div>`
+      <div class="score-pct">${pct}점 · ${grade}${st.keyed < r.order.length ? (ui.exam?.collection ? ` (채점 대상 ${st.keyed}/${r.order.length}문항)` : ` (정답 입력 ${st.keyed}/${r.order.length}문항)`) : ''}</div>`
       : `<div class="score-big" style="font-size:26px; letter-spacing:-.6px">정답 입력이 필요해요</div>
          <div class="score-pct">정답을 넣으면 바로 채점하고 오답을 모아 드려요.</div>`}
       <div class="score-stats">
@@ -955,7 +1168,7 @@ function resultCardHTML(no, s) {
     : state === 'wrong' ? '<span class="badge" style="background:var(--bad-weak); color:var(--bad)">틀림</span>'
     : state === 'excl' ? '<span class="badge" style="background:var(--bg); color:var(--muted)">채점 제외</span>'
     : state === 'skip' ? '<span class="badge" style="background:var(--bg); color:var(--muted)">미응답</span>'
-    : '<span class="badge" style="background:var(--star-weak); color:#a2710b">정답 미입력</span>';
+    : (q.srcExam ? '<span class="badge" style="background:var(--bg); color:var(--muted)">정답 없음</span>' : '<span class="badge" style="background:var(--star-weak); color:#a2710b">정답 미입력</span>');
 
   const opts = q.options.map((o) => {
     const isKey = ki?.kind === 'set' ? ki.set.includes(o.no) : k === o.no;
@@ -970,7 +1183,9 @@ function resultCardHTML(no, s) {
 
   return `<div class="rcard ${state === 'correct' ? 'correct' : state === 'wrong' ? 'wrong' : 'skip'}">
     <div class="rhead">
-      <span class="rno">${no}번</span>
+      <span class="rno">${qDispNo(no)}번</span>
+      ${q.srcExam ? `<span class="badge src">${esc(q.srcShort || q.srcExam)} ${q.srcNo}번</span>` : ''}
+      ${ui.exam?.collection && q.topic ? `<span class="badge topic">${esc(q.topic)}</span>` : ''}
       ${label}
       ${wc > 0 ? `<span class="badge wrong">누적 ${wc}회 오답</span>` : ''}
       ${flagged ? `<span class="badge" style="background:var(--star-weak); color:#a2710b">★ 마킹</span>` : ''}
@@ -983,7 +1198,7 @@ function resultCardHTML(no, s) {
     ${q.explanation ? `<details class="expl"><summary>해설 보기</summary><div class="expl-body">${esc(q.explanation)}</div></details>` : ''}
     ${memo ? `<div class="memo-box" style="margin-top:10px">${esc(memo)}</div>` : ''}
     <div class="rfoot">
-      <span style="font-size:12.5px; color:var(--muted)">내 답 <b style="color:var(--text)">${a ? esc(MARKERS[a - 1]) : '없음'}</b> · 정답 <b style="color:${known ? 'var(--ok)' : 'var(--muted)'}">${known ? (kLabel || '미입력') : '미입력'}</b></span>
+      <span style="font-size:12.5px; color:var(--muted)">내 답 <b style="color:var(--text)">${a ? esc(MARKERS[a - 1]) : '없음'}</b> · 정답 <b style="color:${known ? 'var(--ok)' : 'var(--muted)'}">${known ? (kLabel || '미입력') : (q.srcExam ? '없음' : '미입력')}</b></span>
       <button class="ai-btn" data-act="ai" data-no="${no}">AI 분석</button>
     </div>
   </div>`;
@@ -995,7 +1210,7 @@ function aiPrompt(no) {
   const a = ui.result.session.answers[no];
   const wc = wrongCount(no);
   const lines = [];
-  lines.push(`[문제] ${ui.exam.title} ${no}번`);
+  lines.push(q.srcExam ? `[문제] ${q.srcShort || q.srcExam} ${q.srcNo}번 (산과 모음 ${qDispNo(no)}번)` : `[문제] ${ui.exam.title} ${no}번`);
   lines.push('');
   lines.push(q.stem);
   lines.push('');
@@ -1018,7 +1233,8 @@ function startMini() {
   const r = ui.result;
   const wrongNos = r.order.filter((n) => isWrong(n, r.session));
   if (!wrongNos.length) { toast('틀린 문제가 없어요'); return; }
-  const limit = Math.max(60 * 1000, Math.round((EXAM_LIMIT_MS * wrongNos.length) / (ui.exam.question_count || 80)));
+  const perQ = ui.exam.collection ? COLLECTION_MS_PER_Q : EXAM_LIMIT_MS / (ui.exam.question_count || 80);
+  const limit = Math.max(60 * 1000, Math.round(perQ * wrongNos.length));
   const s = newSession();
   ui.cameFromResult = r;
   ui.isMini = true;
@@ -1168,7 +1384,7 @@ function openMemo() {
       <button class="btn btn-ghost" data-act="memo-del">삭제</button>
       <button class="btn btn-primary" data-act="memo-save">저장</button>
     </div>`;
-  openModal(modalShell(`문제 ${no} 메모`, body));
+  openModal(modalShell(`문제 ${qDispNo(no)} 메모`, body));
   setTimeout(() => $('#memoText')?.focus(), 120);
 }
 
@@ -1178,11 +1394,14 @@ function openPage(p) {
   const q = getQ(no);
   const pages = (q.pages && q.pages.length ? q.pages : [q.page]).filter(Boolean);
   const i = Math.max(0, pages.indexOf(p));
+  const srcId = q.srcExam || ui.examId;
+  const srcName = q.srcExam ? `${q.srcShort || q.srcExam} ` : '';
+  const totalLbl = q.srcExam ? `${esc(q.srcShort || q.srcExam)} 원문 ${p}쪽` : `원문 ${p}쪽`;
   const body = `
-    <div class="page-view" id="pageView"><img src="pages/${ui.examId}/p${String(p).padStart(3, '0')}.webp" alt="원문 ${p}쪽" id="pageImg"></div>
+    <div class="page-view" id="pageView"><img src="pages/${esc(srcId)}/p${String(p).padStart(3, '0')}.webp" alt="원문 ${p}쪽" id="pageImg"></div>
     <div class="page-nav">
       <button class="btn btn-ghost btn-sm" data-act="page-prev" ${i <= 0 ? 'disabled' : ''}>← 이전 쪽</button>
-      <div class="lbl">${p}쪽 / 전체 ${ui.exam.source?.pages || '?'}쪽</div>
+      <div class="lbl">${q.srcExam ? `${srcName}${p}쪽` : `${p}쪽 / 전체 ${ui.exam.source?.pages || '?'}쪽`}</div>
       <button class="btn btn-ghost btn-sm" data-act="page-next" ${i >= pages.length - 1 ? 'disabled' : ''}>다음 쪽 →</button>
     </div>
     <div class="modal-actions">
@@ -1190,7 +1409,7 @@ function openPage(p) {
       <button class="btn btn-primary btn-sm" data-act="modal-close">닫기</button>
     </div>`;
   ui.pageInfo = { no, pages, i, p };
-  openModal(`<div class="modal page-modal" role="dialog">${modalHead(`원문 ${p}쪽`, `문제 ${no}`)}${body}</div>`);
+  openModal(`<div class="modal page-modal" role="dialog">${modalHead(totalLbl, q.srcExam ? `문제 ${qDispNo(no)} (${q.srcShort || q.srcExam} ${q.srcNo}번)` : `문제 ${qDispNo(no)}`)}${body}</div>`);
 }
 function modalHead(title, sub) {
   return `<div class="modal-hdr"><div><div class="modal-title">${esc(title)}</div>${sub ? `<div class="modal-sub">${esc(sub)}</div>` : ''}</div><button class="x-btn" data-act="modal-close">${ICON.close}</button></div>`;
@@ -2025,6 +2244,7 @@ function openEtc() {
   ui.result = null;
   ui.isMini = false;
   ui.cameFromAnalysis = false;
+  ui.cameFromCollection = false;
   try { history.pushState({ ml: 1 }, ''); } catch (e) {}
   render();
   window.scrollTo(0, 0);
@@ -2653,6 +2873,12 @@ document.addEventListener('click', async (e) => {
     case 'nav-home': goHome(); break;
     case 'nav-etc': openEtc(); break;
     case 'etc-back': openEtc(); break;
+    case 'open-collection': openCollection(); break;
+    case 'col-back': goHome(); break;
+    case 'col-topic': ui.colTopic = el.dataset.v || 'all'; render(); break;
+    case 'col-keyed': ui.colKeyed = el.dataset.v === 'keyed' ? 'keyed' : 'all'; render(); break;
+    case 'col-start': await startCollection(); break;
+    case 'col-resume': await resumeCollection(); break;
     case 'open-analysis': await openAnalysis(); break;
     case 'an-tab': ui.analysisTab = el.dataset.t; render(); break;
     case 'an-scope': ui.analysisScope = el.dataset.scope; ui.analysisOpen = {}; render(); break;
@@ -2746,6 +2972,14 @@ document.addEventListener('click', async (e) => {
         ui.exam = await getExam(ui.result.examId);
         ui.examId = ui.result.examId;
         render();
+      } else if (ui.cameFromCollection) {
+        flushQTime();
+        if (ui.session && !ui.session.submitted) commitElapsed(ui.session);
+        ui.session = null;
+        ui.cameFromCollection = false;
+        ui.view = 'collection';
+        render();
+        window.scrollTo(0, 0);
       } else {
         goHome();
       }
@@ -2758,6 +2992,12 @@ document.addEventListener('click', async (e) => {
         ui.isMini = false;
         ui.cameFromAnalysis = false;
         ui.view = 'analysis';
+        render();
+        window.scrollTo(0, 0);
+      } else if (ui.exam?.collection) {
+        ui.result = null;
+        ui.session = null;
+        ui.view = 'collection';
         render();
         window.scrollTo(0, 0);
       } else goHome();
@@ -2953,6 +3193,7 @@ function goHome() {
   ui.result = null;
   ui.isMini = false;
   ui.cameFromResult = null;
+  ui.cameFromCollection = false;
   ui.quizLabel = '';
   render();
 }
@@ -2970,6 +3211,8 @@ async function openExam(examId, opts = {}) {
   let s = store.sessions[examId];
   if (!s || opts.fresh) {
     s = newSession();
+    if (Array.isArray(opts.order) && opts.order.length) s.order = opts.order.slice();
+    if (opts.limitMs) s.limitMs = opts.limitMs;
     store.sessions[examId] = s;
   } else {
     if (s.running && !s.submitted) {
@@ -2981,10 +3224,17 @@ async function openExam(examId, opts = {}) {
   }
   s.updatedAt = now();
   ui.session = s;
-  ui.order = exam.questions.map((q) => q.number);
+  const allNos = exam.questions.map((q) => q.number);
+  if (exam.collection) {
+    ui.order = Array.isArray(opts.order) && opts.order.length ? opts.order.slice()
+      : (Array.isArray(s.order) && s.order.length ? s.order.slice() : allNos);
+    ui.limitMs = opts.limitMs || s.limitMs || (ui.order.length * COLLECTION_MS_PER_Q);
+  } else {
+    ui.order = allNos;
+    ui.limitMs = EXAM_LIMIT_MS;
+  }
   ui.idx = Math.max(0, ui.order.findIndex((n) => !s.answers[n]));
   if (ui.idx < 0) ui.idx = 0;
-  ui.limitMs = EXAM_LIMIT_MS;
   ui.omrFilter = 'all';
   ui.view = 'exam';
   try { history.pushState({ ml: 1 }, ''); } catch (e) {}
@@ -3000,7 +3250,8 @@ async function openResult(examId) {
   ui.exam = exam;
   ui.examId = examId;
   ui.isMini = false;
-  ui.result = { examId, order: exam.questions.map((q) => q.number), session: s, isMini: false, limitMs: EXAM_LIMIT_MS };
+  const rOrder = (exam.collection && Array.isArray(s.order) && s.order.length) ? s.order.slice() : exam.questions.map((q) => q.number);
+  ui.result = { examId, order: rOrder, session: s, isMini: false, limitMs: s.limitMs || EXAM_LIMIT_MS };
   ui.resultFilter = 'all';
   ui.view = 'result';
   try { history.pushState({ ml: 1 }, ''); } catch (e) {}
@@ -3016,6 +3267,7 @@ async function boot() {
   try {
     await getIndex();
     await getTopics();
+    await getCollection().catch(() => null);
     // 미리 로드: 카드에 점수·진행률 표시용
     await Promise.all((INDEX.exams || []).map((e) => getExam(e.exam_id).catch(() => null)));
   } catch (e) {

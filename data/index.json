@@ -513,5 +513,17 @@
    "answer_count": 80,
    "short": "2026 대경 2차 4교시"
   }
+ ],
+ "collections": [
+  {
+   "exam_id": "obgyn",
+   "title": "산과 모음",
+   "short": "산과 모음",
+   "subject": "산부인과",
+   "question_count": 385,
+   "keyed_count": 310,
+   "explained_count": 307,
+   "data": "data/obgyn.json"
+  }
  ]
 }

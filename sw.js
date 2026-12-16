@@ -2,7 +2,7 @@
    - 앱 파일은 캐시하지 않는다(깃허브 페이지에서 항상 최신 코드가 뜨도록 통과만 시킨다).
    - Web Push 수신과 알림 클릭 처리를 준비해 둔다. (푸시 서버는 Cloudflare Worker 등 외부)
 */
-const SW_VERSION = 'problem-trainer-sw-v1';
+const SW_VERSION = 'problem-trainer-sw-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
