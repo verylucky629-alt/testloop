@@ -523,7 +523,31 @@
    "question_count": 385,
    "keyed_count": 310,
    "explained_count": 307,
-   "data": "data/obgyn.json"
+   "data": "data/obgyn.json",
+   "icon": "🩺",
+   "topics": [
+    "산과",
+    "부인과",
+    "생식내분비"
+   ]
+  },
+  {
+   "exam_id": "neuro",
+   "title": "신경과 모음",
+   "short": "신경과 모음",
+   "subject": "신경과",
+   "question_count": 127,
+   "keyed_count": 104,
+   "explained_count": 104,
+   "icon": "🧠",
+   "topics": [
+    "뇌혈관",
+    "신경퇴행/치매",
+    "경련/뇌전증",
+    "두통/어지럼",
+    "말초신경/근육/기타"
+   ],
+   "data": "data/neuro.json"
   }
  ]
 }

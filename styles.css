@@ -603,9 +603,13 @@ a{color:var(--brand); text-decoration:none}
 .col-banner{width:calc(100% - 28px); text-align:left}
 .col-banner .eb-icon{background:#fdeaf2}
 .col-banner .eb-go{color:#c2367a}
+.col-banner.neuro .eb-icon{background:#e8f0ff}
+.col-banner.neuro .eb-go{color:#2f5fd0}
 @media (prefers-color-scheme: dark){
   .col-banner .eb-icon{background:#3a1c2c}
   .col-banner .eb-go{color:#ff8cbc}
+  .col-banner.neuro .eb-icon{background:#182a4d}
+  .col-banner.neuro .eb-go{color:#7fa8ff}
 }
 .badge.src{background:var(--brand-weak); color:var(--brand-ink)}
 .badge.topic{background:var(--ok-weak); color:var(--ok)}

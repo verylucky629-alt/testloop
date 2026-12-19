@@ -188,12 +188,11 @@ function mergeStores(local, remote) {
 /* ---------------- data ---------------- */
 let INDEX = null;
 const EXAM_CACHE = {};
-let COLLECTION = null;
-const COLLECTION_ID = 'obgyn';
+const COLLECTIONS = {};
 const COLLECTION_MS_PER_Q = 75 * 1000;
 let BOOT_ERROR = null;
 
-const BUILD = '20261216a';
+const BUILD = '20261219a';
 async function fetchJSON(path) {
   const url = path + (path.includes('?') ? '&' : '?') + 'v=' + BUILD;
   const res = await fetch(url, { cache: 'default' });
@@ -211,17 +210,27 @@ async function getExam(id) {
   }
   return EXAM_CACHE[id];
 }
-function collectionMeta() {
-  return (INDEX?.collections || []).find((c) => c.exam_id === COLLECTION_ID) || (INDEX?.collections || [])[0] || null;
+function collectionMetas() {
+  return INDEX?.collections || [];
 }
-async function getCollection() {
-  if (COLLECTION) return COLLECTION;
-  const meta = collectionMeta();
+function collectionMeta(id) {
+  const metas = collectionMetas();
+  return metas.find((c) => c.exam_id === id) || metas.find((c) => c.exam_id === ui.colId) || metas[0] || null;
+}
+function curCollection() {
+  return COLLECTIONS[ui.colId] || null;
+}
+async function getCollection(id) {
+  const metas = collectionMetas();
+  const cid = id || metas[0]?.exam_id || 'obgyn';
+  if (COLLECTIONS[cid]) return COLLECTIONS[cid];
+  const meta = metas.find((c) => c.exam_id === cid);
   if (!meta) return null;
-  COLLECTION = await fetchJSON(meta.data || `data/${meta.exam_id}.json`);
-  EXAM_CACHE[meta.exam_id] = COLLECTION;
-  seedAnswerKeys(meta.exam_id, COLLECTION);
-  return COLLECTION;
+  const coll = await fetchJSON(meta.data || `data/${meta.exam_id}.json`);
+  COLLECTIONS[cid] = coll;
+  EXAM_CACHE[cid] = coll;
+  seedAnswerKeys(cid, coll);
+  return coll;
 }
 function colHasKey(q) {
   return !!(q && (q.answer || (Array.isArray(q.answers) && q.answers.length) || q.answerAll || q.excluded));
@@ -268,6 +277,7 @@ const ui = {
   calc: null,
   analysisTab: 'mine',
   analysisScope: 'all',
+  colId: null,
   colTopic: 'all',
   colKeyed: 'all',
   cameFromCollection: false,
@@ -471,23 +481,26 @@ function homeHTML() {
 }
 
 function collectionBannerHTML() {
-  const meta = collectionMeta();
-  const ex = COLLECTION;
-  const total = ex ? ex.questions.length : (meta?.question_count || 385);
-  const keyed = ex ? ex.questions.filter(colHasKey).length : (meta?.keyed_count || 310);
-  const explained = ex ? ex.questions.filter((q) => q.explanation).length : (meta?.explained_count || 307);
-  return `<button class="ethics-banner col-banner" data-act="open-collection">
-    <span class="eb-icon" aria-hidden="true">🩺</span>
+  return collectionMetas().map((meta) => {
+    const ex = COLLECTIONS[meta.exam_id];
+    const total = ex ? ex.questions.length : (meta.question_count || 0);
+    const keyed = ex ? ex.questions.filter(colHasKey).length : (meta.keyed_count || 0);
+    const explained = ex ? ex.questions.filter((q) => q.explanation).length : (meta.explained_count || 0);
+    const icon = meta.icon || '🩺';
+    const subj = meta.subject || meta.title || '';
+    return `<button class="ethics-banner col-banner ${esc(meta.exam_id)}" data-act="open-collection" data-id="${esc(meta.exam_id)}">
+    <span class="eb-icon" aria-hidden="true">${esc(icon)}</span>
     <span class="eb-body">
-      <span class="eb-title">산과 모음</span>
-      <span class="eb-sub">산부인과 ${total}문항, 정답 ${keyed} 해설 ${explained}</span>
+      <span class="eb-title">${esc(meta.title || '모음')}</span>
+      <span class="eb-sub">${esc(subj)} ${total}문항, 정답 ${keyed} 해설 ${explained}</span>
     </span>
     <span class="eb-go">열기 ›</span>
   </button>`;
+  }).join('');
 }
 
 function colTopicCounts() {
-  const qs = COLLECTION?.questions || [];
+  const qs = curCollection()?.questions || [];
   const out = { all: { total: qs.length, keyed: 0 } };
   for (const q of qs) {
     const t = q.topic || '기타';
@@ -499,13 +512,14 @@ function colTopicCounts() {
 }
 
 function colFilteredNos() {
-  const qs = COLLECTION?.questions || [];
+  const qs = curCollection()?.questions || [];
   return qs.filter((q) => (ui.colTopic === 'all' || (q.topic || '기타') === ui.colTopic)
     && (ui.colKeyed === 'all' || colHasKey(q))).map((q) => q.number);
 }
 
-function colCorrectCount(s) {
-  const exam = COLLECTION;
+function colCorrectCount(s, examId) {
+  const id = examId || ui.colId;
+  const exam = COLLECTIONS[id];
   if (!exam || !s) return { c: 0, t: 0 };
   const ord = Array.isArray(s.order) && s.order.length ? s.order : exam.questions.map((q) => q.number);
   const byNo = new Map(exam.questions.map((q) => [q.number, q]));
@@ -516,7 +530,7 @@ function colCorrectCount(s) {
     const a = s.answers?.[n];
     if (q.answerAll) { t++; if (a) c++; continue; }
     if (Array.isArray(q.answers) && q.answers.length) { t++; if (a && q.answers.map(Number).includes(Number(a))) c++; continue; }
-    const k = store.answers?.[COLLECTION_ID]?.[n] || store.edits?.[COLLECTION_ID]?.[n]?.answer || q.answer;
+    const k = store.answers?.[id]?.[n] || store.edits?.[id]?.[n]?.answer || q.answer;
     if (!k) continue;
     t++;
     if (a && Number(a) === Number(k)) c++;
@@ -525,21 +539,29 @@ function colCorrectCount(s) {
 }
 
 function collectionHTML() {
-  const qs = COLLECTION?.questions || [];
+  const coll = curCollection();
+  const meta = collectionMeta(ui.colId);
+  const cid = coll?.exam_id || meta?.exam_id || ui.colId || 'obgyn';
+  const qs = coll?.questions || [];
   const total = qs.length;
   const counts = colTopicCounts();
   const keyed = counts.all.keyed;
   const explained = qs.filter((q) => q.explanation).length;
   const unkeyed = total - keyed;
-  const topics = ['산과', '부인과', '생식내분비'].filter((t) => counts[t]);
-  for (const t of Object.keys(counts)) if (t !== 'all' && !topics.includes(t)) topics.push(t);
+  const multiCount = qs.filter((q) => Array.isArray(q.answers) && q.answers.length).length;
+  const exclCount = qs.filter((q) => q.excluded).length;
+  const title = meta?.title || coll?.title || '모음';
+  const subject = meta?.subject || '';
+  const topics = (meta?.topics || []).filter((t) => counts[t]);
+  if (!topics.length) for (const t of Object.keys(counts)) if (t !== 'all') topics.push(t);
+  else for (const t of Object.keys(counts)) if (t !== 'all' && !topics.includes(t)) topics.push(t);
   const list = colFilteredNos();
-  const s = store.sessions[COLLECTION_ID];
+  const s = store.sessions[cid];
   const submitted = !!s?.submitted;
   const answered = s ? Object.keys(s.answers || {}).length : 0;
   const sTotal = s && Array.isArray(s.order) && s.order.length ? s.order.length : total;
   const inProgress = !!s && !submitted && (answered > 0 || (s.flags || []).length > 0);
-  const sc = submitted && s ? colCorrectCount(s) : null;
+  const sc = submitted && s ? colCorrectCount(s, cid) : null;
   const byNo = new Map(qs.map((q) => [q.number, q]));
   const srcMap = new Map();
   for (const n of list) {
@@ -552,7 +574,7 @@ function collectionHTML() {
   return `
   <div class="an-head">
     <button class="back-btn" data-act="col-back" aria-label="뒤로">${ICON.back}</button>
-    <div><div class="an-title">산과 모음</div><div class="an-sub">산부인과 ${total}문항 한곳에 모음</div></div>
+    <div><div class="an-title">${esc(title)}</div><div class="an-sub">${esc(subject)} ${total}문항 한곳에 모음</div></div>
   </div>
   <div class="an-card">
     <div class="an-stats" style="grid-template-columns:repeat(3,1fr); margin-top:0">
@@ -561,8 +583,8 @@ function collectionHTML() {
       <div><b class="muted">${unkeyed}</b><span>정답 없음</span></div>
     </div>
     <div class="an-note">
-      대경 임종평 32교시 ${keyed}문항은 정답이 있고 그중 ${explained}문항에 해설이 있어요. 복수 정답 3문항과 채점 제외 1문항은 원본 표기대로 채점해요.<br>
-      자체 2차 8교시 ${unkeyed}문항은 원본에 답지가 없어서 정답 없이 문제만 풀 수 있어요. 정답 있는 문항만 골라 풀면 전부 채점과 해설이 돼요.
+      정답이 있는 ${keyed}문항은 원본 정답표대로 채점하고 그중 ${explained}문항에 해설이 있어요.${multiCount || exclCount ? ` 복수 정답 ${multiCount}문항과 채점 제외 ${exclCount}문항은 원본 표기대로 채점해요.` : ''}<br>
+      정답이 없는 ${unkeyed}문항은 원본에 답지가 없어서 정답 없이 문제만 풀 수 있어요. 정답 있는 문항만 골라 풀면 전부 채점과 해설이 돼요.
     </div>
   </div>
   <div class="section-label">영역</div>
@@ -583,7 +605,7 @@ function collectionHTML() {
     <div class="result-actions" style="margin-top:12px; flex-wrap:wrap">
       ${inProgress ? `<button class="btn btn-primary" data-act="col-resume">이어 풀기 (${answered}/${sTotal})</button>` : ''}
       <button class="btn ${inProgress || submitted ? 'btn-ghost' : 'btn-primary'}" data-act="col-start">${inProgress || submitted ? '선택한 범위 새로 풀기' : `${list.length}문항 시작`}</button>
-      ${submitted ? `<button class="btn btn-soft" data-act="result" data-exam="${COLLECTION_ID}">지난 결과 보기</button>` : ''}
+      ${submitted ? `<button class="btn btn-soft" data-act="result" data-exam="${esc(cid)}">지난 결과 보기</button>` : ''}
     </div>
   </div>
   ${srcRows.length ? `<div class="an-card">
@@ -594,8 +616,14 @@ function collectionHTML() {
   <div style="height:20px"></div>`;
 }
 
-function openCollection() {
+async function openCollection(id) {
   if (ui.session && !ui.isMini) { flushQTime(); commitElapsed(ui.session); ui.session.updatedAt = now(); saveStore(true); }
+  const metas = collectionMetas();
+  const cid = id || metas[0]?.exam_id || 'obgyn';
+  if (!COLLECTIONS[cid]) await getCollection(cid).catch(() => null);
+  ui.colId = cid;
+  ui.colTopic = 'all';
+  ui.colKeyed = 'all';
   ui.view = 'collection';
   ui.session = null;
   ui.result = null;
@@ -606,11 +634,13 @@ function openCollection() {
 }
 
 async function startCollection() {
-  const exam = await getCollection();
-  if (!exam) { toast('산과 모음 데이터를 불러오지 못했어요'); return; }
+  const cid = ui.colId || collectionMetas()[0]?.exam_id || 'obgyn';
+  const exam = await getCollection(cid);
+  const title = collectionMeta(cid)?.title || exam?.title || '모음';
+  if (!exam) { toast(`${title} 데이터를 불러오지 못했어요`); return; }
   const list = colFilteredNos();
   if (!list.length) { toast('선택한 범위에 문항이 없어요'); return; }
-  const prev = store.sessions[COLLECTION_ID];
+  const prev = store.sessions[cid];
   if (prev && !prev.submitted && (Object.keys(prev.answers || {}).length > 0 || (prev.flags || []).length > 0)) {
     const ok = await confirmModal({
       title: '새로 시작할까요?',
@@ -620,16 +650,17 @@ async function startCollection() {
     if (!ok) return;
   }
   const limitMs = list.length * COLLECTION_MS_PER_Q;
-  await openExam(COLLECTION_ID, { fresh: true, order: list, limitMs });
+  await openExam(cid, { fresh: true, order: list, limitMs });
   ui.cameFromCollection = true;
-  toast(`산과 모음 ${list.length}문항을 시작해요`, 2600);
+  toast(`${title} ${list.length}문항을 시작해요`, 2600);
 }
 
 async function resumeCollection() {
-  const exam = await getCollection();
-  const s = store.sessions[COLLECTION_ID];
+  const cid = ui.colId || collectionMetas()[0]?.exam_id || 'obgyn';
+  const exam = await getCollection(cid);
+  const s = store.sessions[cid];
   if (!exam || !s || s.submitted) { await startCollection(); return; }
-  await openExam(COLLECTION_ID, { fresh: false });
+  await openExam(cid, { fresh: false });
   ui.cameFromCollection = true;
 }
 
@@ -1210,7 +1241,7 @@ function aiPrompt(no) {
   const a = ui.result.session.answers[no];
   const wc = wrongCount(no);
   const lines = [];
-  lines.push(q.srcExam ? `[문제] ${q.srcShort || q.srcExam} ${q.srcNo}번 (산과 모음 ${qDispNo(no)}번)` : `[문제] ${ui.exam.title} ${no}번`);
+  lines.push(q.srcExam ? `[문제] ${q.srcShort || q.srcExam} ${q.srcNo}번 (${ui.exam.title || '모음'} ${qDispNo(no)}번)` : `[문제] ${ui.exam.title} ${no}번`);
   lines.push('');
   lines.push(q.stem);
   lines.push('');
@@ -2873,7 +2904,7 @@ document.addEventListener('click', async (e) => {
     case 'nav-home': goHome(); break;
     case 'nav-etc': openEtc(); break;
     case 'etc-back': openEtc(); break;
-    case 'open-collection': openCollection(); break;
+    case 'open-collection': await openCollection(el.dataset.id); break;
     case 'col-back': goHome(); break;
     case 'col-topic': ui.colTopic = el.dataset.v || 'all'; render(); break;
     case 'col-keyed': ui.colKeyed = el.dataset.v === 'keyed' ? 'keyed' : 'all'; render(); break;
@@ -3267,7 +3298,8 @@ async function boot() {
   try {
     await getIndex();
     await getTopics();
-    await getCollection().catch(() => null);
+    ui.colId = collectionMetas()[0]?.exam_id || null;
+    await Promise.all(collectionMetas().map((c) => getCollection(c.exam_id).catch(() => null)));
     // 미리 로드: 카드에 점수·진행률 표시용
     await Promise.all((INDEX.exams || []).map((e) => getExam(e.exam_id).catch(() => null)));
   } catch (e) {
